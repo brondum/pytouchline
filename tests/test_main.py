@@ -672,14 +672,26 @@ async def test_update_async_missing_room_tags_raises_response_error(xml_body: st
 
 
 @pytest.mark.asyncio
-async def test_request_and_receive_xml_decodes_latin1_room_name():
-    """Test that Windows-1252 / Latin-1 room names are decoded cleanly"""
+@pytest.mark.parametrize(
+    ("raw_name", "expected_name"),
+    [
+        pytest.param("Børneværelse".encode("utf-8"), "Børneværelse", id="utf8"),
+        pytest.param("Børneværelse".encode("cp1252"), "Børneværelse", id="cp1252_danish"),
+        pytest.param("Küche".encode("cp1252"), "Küche", id="cp1252_german_umlaut"),
+        pytest.param("Büro €".encode("cp1252"), "Büro €", id="cp1252_euro"),
+        pytest.param(b"Room\x81", "Room\ufffd", id="cp1252_undefined_byte"),
+    ],
+)
+async def test_request_and_receive_xml_decodes_latin1_room_name(
+    raw_name: bytes, expected_name: str
+):
+    """Test that UTF-8 and Windows-1252 / Latin-1 room names are decoded cleanly"""
     raw_xml = (
-        "<body><item_list><i>"
-        "<n>G0.name</n><v>Børneværelse</v>"
-        "<n>G0.RaumTemp</n><v>2125</v>"
-        "</i></item_list></body>"
-    ).encode("cp1252")
+        b"<body><item_list><i>"
+        b"<n>G0.name</n><v>" + raw_name + b"</v>"
+        b"<n>G0.RaumTemp</n><v>2125</v>"
+        b"</i></item_list></body>"
+    )
 
     def handler(request: httpx.Request) -> httpx.Response:
         assert "CD.upass" not in request.content.decode("utf-8")
@@ -689,7 +701,7 @@ async def test_request_and_receive_xml_decodes_latin1_room_name():
         touchline = PyTouchline(id=0, url="http://192.168.1.254", client=client)
         await touchline.update_async()
 
-    assert touchline.get_name() == "Børneværelse"
+    assert touchline.get_name() == expected_name
     assert touchline.get_current_temperature() == 21.25
 
 

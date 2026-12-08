@@ -23,5 +23,5 @@ setup(
   ],
   package_data={'pytouchline_extended': ['py.typed']},
   python_requires='>=3.10',
-  install_requires=['httpx', 'faust-cchardet']
+  install_requires=['httpx']
 )
