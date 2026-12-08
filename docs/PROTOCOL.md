@@ -79,7 +79,7 @@ Several transport constraints were observed during testing and are important for
 ```
 
 * **Unknown or unsupported keys:** When an unsupported parameter name is requested, the controller may omit `<n>` entirely (leaving an orphan `<v/>`) or return `<v></v>` / `<v>NA</v>`. Parsers **must match `<n>`/`<v>` pairs by tag name** rather than relying on fixed positional offsets.
-* **Character encoding:** Room names may be encoded as UTF-8 or Latin-1 / Windows-1252 depending on how they were saved in the web interface; decoding as UTF-8 with an encoding-detection / Windows-1252 fallback avoids decode errors on non-ASCII characters.
+* **Character encoding:** Room names may be encoded as UTF-8 or Latin-1 / Windows-1252 depending on how they were saved in the web interface; decoding as UTF-8 with a Windows-1252 fallback avoids decode errors on non-ASCII characters.
 
 ### 2.2 Parameter Write (`GET /cgi-bin/writeVal.cgi`)
 

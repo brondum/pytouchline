@@ -10,7 +10,6 @@ from typing import Any
 from urllib.parse import quote
 import xml.etree.ElementTree as ET
 
-import cchardet as chardet  # type: ignore[import-untyped]
 import httpx
 from httpx import AsyncClient
 
@@ -170,17 +169,10 @@ def _extract_payload_keys(payload: str) -> list[str]:
 
 
 def decode_bytes(content: bytes) -> str:
-    """Decode controller bytes using UTF-8 with chardet and Windows-1252 fallback."""
+    """Decode controller bytes using UTF-8 with Windows-1252 fallback."""
     try:
         return content.decode("utf-8")
     except UnicodeDecodeError:
-        detected: dict[str, Any] = chardet.detect(content)
-        encoding = detected.get("encoding")
-        if isinstance(encoding, str) and encoding:
-            try:
-                return content.decode(encoding)
-            except (LookupError, UnicodeDecodeError):
-                pass
         return content.decode("cp1252", errors="replace")
 
 
