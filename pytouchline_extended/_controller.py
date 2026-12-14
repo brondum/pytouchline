@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
+from dataclasses import replace
 from enum import IntEnum
 from typing import TypeVar
 
@@ -250,6 +251,7 @@ class TouchlineController:
     ) -> None:
         self._transport = _TouchlineTransport(url=url, timeout=timeout, client=client)
         self._lock = asyncio.Lock()
+        self._heating: dict[str, bool] = {}
 
     @property
     def url(self) -> str:
@@ -284,10 +286,19 @@ class TouchlineController:
                 max_bytes=MAX_READ_BODY_BYTES,
             )
             rooms = tuple(
-                _parse_room_status(room_items, idx)
+                self._track_heating(_parse_room_status(room_items, idx))
                 for idx in range(controller.total_devices)
             )
             return TouchlineState(controller=controller, rooms=rooms)
+
+    def _track_heating(self, room: RoomStatus) -> RoomStatus:
+        """Carry the room's last known heating demand into a new snapshot."""
+        if (unique_id := room.unique_id) is None:
+            return room
+        room = replace(room, previous_heating=self._heating.get(unique_id))
+        if (heating := room.heating) is not None:
+            self._heating[unique_id] = heating
+        return room
 
     async def _write_room_scaled_temp_async(
         self, room_index: int, parameter: str, temperature: float
