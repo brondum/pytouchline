@@ -113,7 +113,7 @@ class RoomStatus:
         """
         if self.temperature is None or self.target_temperature is None:
             return None
-        delta = self.target_temperature - self.temperature
+        delta = round(self.target_temperature - self.temperature, 6)
         if delta > HEATING_HYSTERESIS:
             return True
         if delta < -HEATING_HYSTERESIS:
