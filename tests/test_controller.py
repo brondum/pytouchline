@@ -664,7 +664,9 @@ async def test_truncated_xml_response_splits_and_recovers():
 
 
 def _room_with(
-    temperature: float | None, target_temperature: float | None
+    temperature: float | None,
+    target_temperature: float | None,
+    previous_heating: bool | None = None,
 ) -> RoomStatus:
     return RoomStatus(
         index=0,
@@ -682,6 +684,7 @@ def _room_with(
         week_program=None,
         week_program_enabled=None,
         temperature_unit=None,
+        previous_heating=previous_heating,
     )
 
 
@@ -704,3 +707,50 @@ def test_room_heating(
     expected: bool | None,
 ) -> None:
     assert _room_with(temperature, target_temperature).heating is expected
+
+
+@pytest.mark.parametrize(
+    ("temperature", "target_temperature", "previous_heating", "expected"),
+    [
+        pytest.param(21.0, 21.0, True, True, id="deadband-keeps-heating"),
+        pytest.param(21.0, 21.0, False, False, id="deadband-keeps-idle"),
+        pytest.param(20.0, 21.0, False, True, id="below-deadband-ignores-previous"),
+        pytest.param(22.0, 21.0, True, False, id="above-deadband-ignores-previous"),
+        pytest.param(None, 21.0, True, None, id="no-temperature-ignores-previous"),
+    ],
+)
+def test_room_heating_uses_previous_state_in_deadband(
+    temperature: float | None,
+    target_temperature: float | None,
+    previous_heating: bool | None,
+    expected: bool | None,
+) -> None:
+    room = _room_with(temperature, target_temperature, previous_heating)
+    assert room.heating is expected
+
+
+@pytest.mark.asyncio
+async def test_fetch_async_keeps_heating_inside_deadband():
+    values = _sample_room_values(1)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        keys = _extract_requested_keys(request.content)
+        return httpx.Response(200, content=_build_xml_response(values, keys))
+
+    async def heating_at(room_temperature: str) -> bool | None:
+        values["G0.RaumTemp"] = room_temperature
+        state = await controller.fetch_async()
+        return state.rooms[0].heating
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        controller = TouchlineController(url="http://192.168.1.50", client=client)
+        # The setpoint is 21.00 °C; the deadband is unknown until seen outside it.
+        assert await heating_at("2100") is None
+        assert await heating_at("2000") is True
+        assert await heating_at("2100") is True
+        assert await heating_at("2200") is False
+        assert await heating_at("2100") is False
+
+        # Another controller instance starts without history.
+        controller = TouchlineController(url="http://192.168.1.50", client=client)
+        assert await heating_at("2100") is None
