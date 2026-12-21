@@ -695,6 +695,8 @@ def _room_with(
         pytest.param(22.0, 21.0, False, id="above-setpoint-no-heat"),
         pytest.param(21.0, 21.0, None, id="inside-deadband-indeterminate"),
         pytest.param(20.85, 21.0, None, id="just-inside-deadband"),
+        pytest.param(20.81, 21.0, None, id="exact-lower-deadband-boundary"),
+        pytest.param(21.19, 21.0, None, id="exact-upper-deadband-boundary"),
         pytest.param(20.8, 21.0, True, id="just-below-deadband"),
         pytest.param(21.2, 21.0, False, id="just-above-deadband"),
         pytest.param(None, 21.0, None, id="no-temperature"),
@@ -714,6 +716,8 @@ def test_room_heating(
     [
         pytest.param(21.0, 21.0, True, True, id="deadband-keeps-heating"),
         pytest.param(21.0, 21.0, False, False, id="deadband-keeps-idle"),
+        pytest.param(20.81, 21.0, False, False, id="lower-boundary-keeps-previous"),
+        pytest.param(21.19, 21.0, True, True, id="upper-boundary-keeps-previous"),
         pytest.param(20.0, 21.0, False, True, id="below-deadband-ignores-previous"),
         pytest.param(22.0, 21.0, True, False, id="above-deadband-ignores-previous"),
         pytest.param(None, 21.0, True, None, id="no-temperature-ignores-previous"),
@@ -754,3 +758,28 @@ async def test_fetch_async_keeps_heating_inside_deadband():
         # Another controller instance starts without history.
         controller = TouchlineController(url="http://192.168.1.50", client=client)
         assert await heating_at("2100") is None
+
+
+@pytest.mark.asyncio
+async def test_fetch_async_skips_heating_tracking_without_unique_id() -> None:
+    values = _sample_room_values(1)
+    values["G0.kurzID"] = "NA"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        keys = _extract_requested_keys(request.content)
+        return httpx.Response(200, content=_build_xml_response(values, keys))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        controller = TouchlineController(url="http://192.168.1.50", client=client)
+
+        values["G0.RaumTemp"] = "2000"
+        outside_state = await controller.fetch_async()
+        assert outside_state.rooms[0].unique_id is None
+        assert outside_state.rooms[0].previous_heating is None
+        assert outside_state.rooms[0].heating is True
+
+        values["G0.RaumTemp"] = "2100"
+        inside_state = await controller.fetch_async()
+        assert inside_state.rooms[0].previous_heating is None
+        assert inside_state.rooms[0].heating is None
+        assert controller._heating == {}
