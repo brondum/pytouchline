@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
-from dataclasses import replace
 from enum import IntEnum
 from typing import TypeVar
 
@@ -194,7 +193,9 @@ def _parse_controller_status(items: Mapping[str, str | None]) -> ControllerStatu
 
 
 def _parse_room_status(
-    items: Mapping[str, str | None], room_index: int
+    items: Mapping[str, str | None],
+    room_index: int,
+    previous_heating_by_id: Mapping[str, bool] | None = None,
 ) -> RoomStatus:
     """Construct an immutable ``RoomStatus`` from merged XML key/value items."""
     prefix = f"G{room_index}."
@@ -208,6 +209,11 @@ def _parse_room_status(
     unique_id = (
         f"{controller_id}-{device_id}"
         if controller_id is not None and device_id is not None
+        else None
+    )
+    previous_heating = (
+        previous_heating_by_id.get(unique_id)
+        if previous_heating_by_id is not None and unique_id is not None
         else None
     )
 
@@ -231,6 +237,7 @@ def _parse_room_status(
         temperature_unit=_parse_optional_enum(
             items, f"{prefix}TempSIUnit", TemperatureUnit
         ),
+        previous_heating=previous_heating,
     )
 
 
@@ -286,18 +293,17 @@ class TouchlineController:
                 max_bytes=MAX_READ_BODY_BYTES,
             )
             rooms = tuple(
-                self._track_heating(_parse_room_status(room_items, idx))
+                self._track_heating(
+                    _parse_room_status(room_items, idx, self._heating)
+                )
                 for idx in range(controller.total_devices)
             )
             return TouchlineState(controller=controller, rooms=rooms)
 
     def _track_heating(self, room: RoomStatus) -> RoomStatus:
-        """Carry the room's last known heating demand into a new snapshot."""
-        if (unique_id := room.unique_id) is None:
-            return room
-        room = replace(room, previous_heating=self._heating.get(unique_id))
-        if (heating := room.heating) is not None:
-            self._heating[unique_id] = heating
+        """Remember the room's heating demand for the next snapshot."""
+        if room.unique_id is not None and (heating := room.heating) is not None:
+            self._heating[room.unique_id] = heating
         return room
 
     async def _write_room_scaled_temp_async(

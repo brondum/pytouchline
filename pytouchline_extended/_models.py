@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import IntEnum
 
 # Deadband the controller keeps around the setpoint before it toggles a zone's
@@ -97,7 +97,7 @@ class RoomStatus:
     week_program_enabled: bool | None
     temperature_unit: TemperatureUnit | int | None
     # The heating demand last known before this snapshot, kept by the controller.
-    previous_heating: bool | None = None
+    previous_heating: bool | None = field(default=None, kw_only=True)
 
     @property
     def heating(self) -> bool | None:
